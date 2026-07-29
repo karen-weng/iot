@@ -1,0 +1,25 @@
+#pragma once
+#include <Arduino.h>
+
+// Powers on the SIM7000G, brings up the LTE UART, waits for network
+// registration and opens a GPRS/PDP context. Returns true on success.
+bool modemInit();
+
+// Turns on the modem's built-in GNSS receiver (shares the same UART/AT
+// interface as the cellular side - there is no separate GPS wire on this
+// module, the GNSS silicon is inside the SIM7000G chip itself).
+bool gnssInit();
+
+// Polls for a GNSS fix. Returns true if a valid fix was obtained.
+bool gnssGetFix(float &lat, float &lon);
+
+// Connects/reconnects to the MQTT broker over the LTE link. Safe to call
+// repeatedly; only does work if not already connected.
+bool mqttEnsureConnected();
+
+// Publishes {"lat":..,"lon":..,"fix":bool} to <DEVICE_ID>/location.
+void mqttPublishLocation(bool haveFix, float lat, float lon);
+
+// Must be called frequently from loop() to process incoming MQTT messages
+// (this is what delivers arbitrary CAN commands from the broker).
+void mqttLoop();
