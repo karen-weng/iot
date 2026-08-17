@@ -34,3 +34,19 @@ void ledTestPoll(bool connected) {
     digitalWrite(BOARD_LED_PIN, s_ledOn ? HIGH : LOW);
   }
 }
+
+static bool s_serialButtonState = false;      // toggles each simulated press
+static volatile bool s_serialButtonPending = false;
+
+void serialButtonSimulatePress() {
+  s_serialButtonPending = true;
+  Serial.println("[BUTTON] simulated press (Serial 'b' command)");
+}
+
+bool serialButtonPollLedCommand(bool &ledOn) {
+  if (!s_serialButtonPending) return false;
+  s_serialButtonPending = false;
+  s_serialButtonState = !s_serialButtonState;
+  ledOn = s_serialButtonState;
+  return true;
+}

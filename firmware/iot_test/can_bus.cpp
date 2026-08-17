@@ -70,9 +70,18 @@ bool canBusReceiveOne(uint32_t &id, uint8_t data[8], uint8_t &len) {
 
 void canBusCheckRecovery() {
   twai_status_info_t status;
-  if (twai_get_status_info(&status) == ESP_OK && status.state == TWAI_STATE_BUS_OFF) {
+  if (twai_get_status_info(&status) != ESP_OK) return;
+
+  if (status.state == TWAI_STATE_BUS_OFF) {
     Serial.println("[CAN] bus-off! recovering (check wiring/bitrate once transceiver is connected)");
     twai_initiate_recovery();
+  } else if (status.state == TWAI_STATE_STOPPED) {
+    // ESP-IDF's bus-off recovery ends in STOPPED, not back to RUNNING -
+    // twai_start() must be called again explicitly, otherwise every
+    // twai_transmit() after a recovery fails forever with
+    // ESP_ERR_INVALID_STATE even though the bus itself is fine again.
+    Serial.println("[CAN] driver stopped (post-recovery) - restarting");
+    twai_start();
   }
 }
 

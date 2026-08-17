@@ -16,8 +16,10 @@
 #include "led_button_test.h"
 
 static bool modemReady = false;
-static bool mqttStageEnabled = true;       // Stage 2: flip once Stage 1 confirms LTE registration
-static bool locationStageEnabled = false;  // Stage 3: flip once Stage 2 confirms MQTT "online" publish
+static bool mqttStageEnabled = true;      // Stage 2: flip once Stage 1 confirms LTE registration
+static bool locationStageEnabled = true;  // Stage 3: publishes every LOCATION_INTERVAL_MS regardless
+                                           // of fix status, so MQTT plumbing is provable indoors
+                                           // ("fix":false) before a real GNSS fix outdoors.
 static unsigned long lastLocationMs = 0;
 
 void setup() {
@@ -27,14 +29,18 @@ void setup() {
 
   ledTestInit();                // no external wiring needed (onboard LED only)
   canBusInit();                 // no external wiring needed (self-test mode)
-  bleTestInit(DEVICE_ID);       // no external wiring needed
+  bleTestInit(b);       // no external wiring needed
 
   // Staged rollout - see ../README.md and the LTE bring-up plan. Powering on
   // the modem draws current spikes that need a 2A-capable supply (or the
   // LiPo battery) and an attached LTE antenna.
   modemReady = modemInit();
   if (modemReady && locationStageEnabled) {
-    gnssInit();
+    if (gnssInit()) {
+      Serial.println("[GNSS] receiver enabled OK - waiting for satellite fix");
+    } else {
+      Serial.println("[GNSS] enableGPS() FAILED - receiver never turned on, fix will never arrive. Check antenna connector / try re-flashing.");
+    }
   }
 }
 
@@ -43,12 +49,28 @@ void loop() {
   ledTestPoll(bleTestIsConnected());
   canBusPoll();
 
+  // Serial-only "button" for testing without a physical pushbutton - no
+  // GPIO involved. Type 'b' + Enter in Serial Monitor.
+  if (Serial.available()) {
+    char c = Serial.read();
+    if (c == 'b' || c == 'B') {
+      serialButtonSimulatePress();
+    }
+  }
+
   bool ledOn;
   if (bleTestPollLedCommand(ledOn)) {
     uint8_t data[1] = {(uint8_t)(ledOn ? 1 : 0)};
     canSendCommand(CAN_ID_LED_CMD, data, sizeof(data));
     Serial.printf("[MAIN] BLE command -> CAN LED %s\n", ledOn ? "ON" : "OFF");
+    if (modemReady && mqttStageEnabled) mqttPublishLedState(ledOn);
     }
+  if (serialButtonPollLedCommand(ledOn)) {
+    uint8_t data[1] = {(uint8_t)(ledOn ? 1 : 0)};
+    canSendCommand(CAN_ID_LED_CMD, data, sizeof(data));
+    Serial.printf("[MAIN] serial 'b' command -> CAN LED %s\n", ledOn ? "ON" : "OFF");
+    if (modemReady && mqttStageEnabled) mqttPublishLedState(ledOn);
+  }
 
   if (modemReady && mqttStageEnabled) {
     mqttEnsureConnected();
@@ -59,9 +81,6 @@ void loop() {
       lastLocationMs = millis();
       float lat = 0, lon = 0;
       bool haveFix = gnssGetFix(lat, lon);
-      if (!haveFix) {
-        Serial.println("[GNSS] no fix yet (needs clear sky view + a few minutes on cold start)");
-      }
       mqttPublishLocation(haveFix, lat, lon);
     }
   }

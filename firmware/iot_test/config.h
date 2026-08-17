@@ -56,14 +56,14 @@
 #define CAN_ID_LED_CMD 0x200
 
 // --- Timing ---
-// 2s for fast bring-up testing so you can see results quickly. Bump this
-// back up (e.g. 5 * 60000UL) before any real deployment - publishing this
-// often burns cellular data and will get you rate-limited/blocked on a
+// Bump this up (e.g. 5 * 60000UL) before any real deployment - publishing
+// this often burns cellular data and will get you rate-limited/blocked on a
 // public test broker.
-#define LOCATION_INTERVAL_MS      2000UL
+#define LOCATION_INTERVAL_MS      3000UL
 #define GNSS_FIX_TIMEOUT_MS       120000UL
 
 // --- MQTT topics (device ID is appended in secrets.h / setup) ---
 #define TOPIC_LOCATION_SUFFIX   "/location"
 #define TOPIC_STATUS_SUFFIX     "/status"
 #define TOPIC_CAN_CMD_SUFFIX    "/cmd/can"   // subscribe: send arbitrary CAN frame
+#define TOPIC_LED_STATE_SUFFIX  "/led/state" // publish (retained): "ON"/"OFF" last commanded LED state

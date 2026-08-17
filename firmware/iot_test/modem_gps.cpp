@@ -13,7 +13,7 @@ TinyGsm modem(SerialAT);
 TinyGsmClient gsmClient(modem);
 PubSubClient mqtt(gsmClient);
 
-static String topicLocation, topicStatus, topicCanCmd;
+static String topicLocation, topicStatus, topicCanCmd, topicLedState;
 
 // Parses "0x123,DE,AD,BE,EF" -> id=0x123, data={0xDE,0xAD,0xBE,0xEF}.
 // Deliberately simple text format instead of JSON to avoid an extra
@@ -42,6 +42,7 @@ static void onMqttMessage(char *topic, byte *payload, unsigned int length) {
     start = next + 1;
   }
   canSendCommand(id, data, len);
+  if (id == CAN_ID_LED_CMD && len >= 1) mqttPublishLedState(data[0] != 0);
 }
 
 bool modemInit() {
@@ -91,6 +92,7 @@ bool modemInit() {
   topicLocation = String(DEVICE_ID) + TOPIC_LOCATION_SUFFIX;
   topicStatus = String(DEVICE_ID) + TOPIC_STATUS_SUFFIX;
   topicCanCmd = String(DEVICE_ID) + TOPIC_CAN_CMD_SUFFIX;
+  topicLedState = String(DEVICE_ID) + TOPIC_LED_STATE_SUFFIX;
 
   mqtt.setServer(MQTT_BROKER, MQTT_PORT);
   mqtt.setCallback(onMqttMessage);
@@ -99,6 +101,20 @@ bool modemInit() {
 }
 
 bool gnssInit() {
+  // This board revision switches GPS antenna power through the SIM7000's own
+  // GPIO4 (a module-internal pin, unrelated to the ESP32's GPIO4/PWRKEY) -
+  // without this, the antenna gets no power and sees zero satellites no
+  // matter how well it's connected. modem.enableGPS() alone does NOT do
+  // this - it only powers the GNSS receiver engine (AT+CGNSPWR=1), which is
+  // a separate switch from antenna power. Confirmed via ../gps_test/ after
+  // two boards + two antenna sets both showed 0 satellites with this step
+  // missing.
+  Serial.println("[GNSS] powering GPS antenna (AT+SGPIO=0,4,1,1)...");
+  modem.sendAT("+SGPIO=0,4,1,1");
+  if (modem.waitResponse(10000L) != 1) {
+    Serial.println("[GNSS] +SGPIO antenna-power command didn't return OK - continuing anyway");
+  }
+
   Serial.println("[GNSS] powering on receiver...");
   return modem.enableGPS();
 }
@@ -124,11 +140,17 @@ bool mqttEnsureConnected() {
 }
 
 void mqttPublishLocation(bool haveFix, float lat, float lon) {
-  char payload[128];
-  snprintf(payload, sizeof(payload), "{\"fix\":%s,\"lat\":%.6f,\"lon\":%.6f,\"uptime_s\":%lu}",
-           haveFix ? "true" : "false", lat, lon, millis() / 1000);
+  (void)haveFix;  // no longer included in the payload - lat/lon read 0.0 until a real fix arrives
+  char payload[96];
+  snprintf(payload, sizeof(payload), "{\"lat\":%.6f,\"lon\":%.6f,\"uptime_s\":%lu}",
+           lat, lon, millis() / 1000);
   mqtt.publish(topicLocation.c_str(), payload);
   Serial.printf("[MQTT] -> %s: %s\n", topicLocation.c_str(), payload);
+}
+
+void mqttPublishLedState(bool ledOn) {
+  mqtt.publish(topicLedState.c_str(), ledOn ? "ON" : "OFF", true);
+  Serial.printf("[MQTT] -> %s: %s\n", topicLedState.c_str(), ledOn ? "ON" : "OFF");
 }
 
 void mqttLoop() { mqtt.loop(); }

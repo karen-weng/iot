@@ -2,9 +2,9 @@
 // Copy this file to secrets.h and fill in real values.
 // secrets.h is gitignored - never commit real credentials.
 
-#define DEVICE_ID        "sim7000-test-01"   // must be unique per device
+#define DEVICE_ID        ""   // must be unique per device
 
-#define GPRS_APN         "your-carrier-apn"  // ask your SIM provider
+#define GPRS_APN         ""  // ask your SIM provider
 #define GPRS_USER        ""
 #define GPRS_PASS        ""
 

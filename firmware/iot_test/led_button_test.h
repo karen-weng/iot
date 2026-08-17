@@ -10,3 +10,13 @@ void ledTestInit();
 // is true (pass bleTestIsConnected()) - stays off otherwise, so the LED
 // doubles as a "BLE client attached" indicator instead of blinking forever.
 void ledTestPoll(bool connected);
+
+// Serial-only "button" - no physical GPIO involved. Call from iot_test.ino
+// when 'b' + Enter is read from Serial Monitor.
+void serialButtonSimulatePress();
+
+// Toggles a remembered on/off state and reports it, same pattern as
+// bleTestPollLedCommand() so it plugs into the same CAN-send call site.
+// Returns true once per serialButtonSimulatePress() call, with the new
+// state in *ledOn. Call every iteration.
+bool serialButtonPollLedCommand(bool &ledOn);

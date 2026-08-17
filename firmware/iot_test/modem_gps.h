@@ -17,9 +17,18 @@ bool gnssGetFix(float &lat, float &lon);
 // repeatedly; only does work if not already connected.
 bool mqttEnsureConnected();
 
-// Publishes {"lat":..,"lon":..,"fix":bool} to <DEVICE_ID>/location.
+// Publishes {"lat":..,"lon":..,"uptime_s":..} to <DEVICE_ID>/location.
+// haveFix is no longer included in the payload; lat/lon just read 0.0 until
+// a real fix arrives.
 void mqttPublishLocation(bool haveFix, float lat, float lon);
 
 // Must be called frequently from loop() to process incoming MQTT messages
 // (this is what delivers arbitrary CAN commands from the broker).
 void mqttLoop();
+
+// Publishes "ON"/"OFF" (retained) to <DEVICE_ID>/led/state - the last state
+// this device commanded over CAN. The receiver board has no MQTT connection
+// of its own, so this is a best-effort report of what was sent, not a
+// confirmed readback of the physical LED. Call right after every
+// canSendCommand(CAN_ID_LED_CMD, ...).
+void mqttPublishLedState(bool ledOn);
